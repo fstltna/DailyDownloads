@@ -17,7 +17,6 @@ my $DB_Pswd    = "";
 my $DB_Name    = "";
 my $DB_Prefix  = "";
 my $NotifyEmail = "";
-my $SizeScale  = 1;		# multiplier applied to logged file sizes (default: no scaling)
 my $CONF_FILE  = "$ENV{HOME}/.dailydownloads.ini";
 my $FILEEDITOR = (defined $ENV{EDITOR} && $ENV{EDITOR} ne "") ? $ENV{EDITOR} : "vi";
 
@@ -36,7 +35,6 @@ DB_Pswd	foobar
 DB_DBName	joomla
 DB_DBtblpfx	zzz_
 NotifyEmail	some_address
-SizeScale	1
 END_MESSAGE
 	open (my $FH, ">", $CONF_FILE) or die "Could not create config file '$CONF_FILE' $!";
 	print $FH $DefaultConf;
@@ -61,18 +59,6 @@ while (<$CONF>)
 	elsif ($FIELD_TYPE eq "DB_DBName")   { $DB_Name     = $FIELD_VALUE; }
 	elsif ($FIELD_TYPE eq "DB_DBtblpfx") { $DB_Prefix   = $FIELD_VALUE; }
 	elsif ($FIELD_TYPE eq "NotifyEmail") { $NotifyEmail = $FIELD_VALUE; }
-	elsif ($FIELD_TYPE eq "SizeScale")
-	{
-		$FIELD_VALUE =~ s/^\s+|\s+$//g;
-		if ($FIELD_VALUE =~ /^\d+(\.\d+)?$/ && $FIELD_VALUE > 0)
-		{
-			$SizeScale = $FIELD_VALUE + 0;
-		}
-		else
-		{
-			print "Invalid SizeScale '$FIELD_VALUE' (must be a number > 0), using 1\n";
-		}
-	}
 }
 close($CONF);
 
@@ -119,7 +105,6 @@ my $sth = $dbh->prepare(
 $sth->execute($Yesterday) or die $dbh->errstr;
 
 my %SawFiles;
-my %SawSize;
 my $NumSeen = 0;
 my $human = Number::Bytes::Human->new(bs => 1000, round_style => 'round', precision => 2);
 
@@ -129,24 +114,9 @@ while (my $row = $sth->fetchrow_hashref)
 	next if (! defined($FileTitle) || $FileTitle eq "");
 
 	my $FileName = $row->{'log_file_name'} // "(unknown)";
-	my $FileSize = $row->{'log_file_size'} // 0;
 
 	$SawFiles{$FileName} += 1;
 	$NumSeen += 1;
-
-	if ($FileSize !~ /^\d+(\.\d+)?$/)
-	{
-		# Not a plain number - keep whatever jDownloads stored
-	}
-	elsif ($FileSize == 0)
-	{
-		$FileSize = "< 1kb";
-	}
-	else
-	{
-		$FileSize = $human->format($FileSize * $SizeScale * 1000);
-	}
-	$SawSize{$FileName} = $FileSize;
 }
 $sth->finish;
 $dbh->disconnect;
@@ -174,7 +144,7 @@ for my $MyFile (sort { $SawFiles{$b} <=> $SawFiles{$a} || lc($a) cmp lc($b) } ke
 {
 	print "The count of '$MyFile' is $SawFiles{$MyFile}\n";
 	$rows .= "<tr><td>$SawFiles{$MyFile}</td><td>" . html_escape($MyFile) .
-	         "</td><td>" . html_escape($SawSize{$MyFile}) . "</td></tr>\n";
+	         "</td></tr>\n";
 }
 
 my $message = <<"END";
@@ -185,7 +155,7 @@ my $message = <<"END";
 <body>
 <h3>Downloads on $Yesterday</h3>
 <table border=2>
-<tr><th>Count</th><th>Filename</th><th>File Size</th></tr>
+<tr><th>Count</th><th>Filename</th></tr>
 $rows</table>
 </body>
 </html>
