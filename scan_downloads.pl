@@ -11,12 +11,13 @@ use Number::Bytes::Human;
 use POSIX qw(mktime strftime);
 
 # No changes below here
-my $VERSION    = "1.4.0";
+my $VERSION    = "1.5.0";
 my $DB_Owner   = "";
 my $DB_Pswd    = "";
 my $DB_Name    = "";
 my $DB_Prefix  = "";
 my $NotifyEmail = "";
+my $SizeScale  = 1;		# multiplier applied to logged file sizes (default: no scaling)
 my $CONF_FILE  = "$ENV{HOME}/.dailydownloads.ini";
 my $FILEEDITOR = (defined $ENV{EDITOR} && $ENV{EDITOR} ne "") ? $ENV{EDITOR} : "vi";
 
@@ -35,6 +36,7 @@ DB_Pswd	foobar
 DB_DBName	joomla
 DB_DBtblpfx	zzz_
 NotifyEmail	some_address
+SizeScale	1
 END_MESSAGE
 	open (my $FH, ">", $CONF_FILE) or die "Could not create config file '$CONF_FILE' $!";
 	print $FH $DefaultConf;
@@ -59,6 +61,18 @@ while (<$CONF>)
 	elsif ($FIELD_TYPE eq "DB_DBName")   { $DB_Name     = $FIELD_VALUE; }
 	elsif ($FIELD_TYPE eq "DB_DBtblpfx") { $DB_Prefix   = $FIELD_VALUE; }
 	elsif ($FIELD_TYPE eq "NotifyEmail") { $NotifyEmail = $FIELD_VALUE; }
+	elsif ($FIELD_TYPE eq "SizeScale")
+	{
+		$FIELD_VALUE =~ s/^\s+|\s+$//g;
+		if ($FIELD_VALUE =~ /^\d+(\.\d+)?$/ && $FIELD_VALUE > 0)
+		{
+			$SizeScale = $FIELD_VALUE + 0;
+		}
+		else
+		{
+			print "Invalid SizeScale '$FIELD_VALUE' (must be a number > 0), using 1\n";
+		}
+	}
 }
 close($CONF);
 
@@ -130,7 +144,7 @@ while (my $row = $sth->fetchrow_hashref)
 	}
 	else
 	{
-		$FileSize = $human->format($FileSize * 1000);
+		$FileSize = $human->format($FileSize * $SizeScale * 1000);
 	}
 	$SawSize{$FileName} = $FileSize;
 }
